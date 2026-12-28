@@ -1,414 +1,406 @@
 # Augle AI Internship Assignment
-## Automated Curation, Vision Training & LLM Data Auditing
+## Automated Vehicle Dataset Curation, Computer Vision Training & RAG-Powered Dataset Auditing
 
-An end-to-end AI/ML pipeline that automates industrial image collection, zero-shot object annotation, custom CNN training, experiment tracking, and LLM-powered dataset auditing using Retrieval-Augmented Generation (RAG).
+An end-to-end AI/ML pipeline that automates vehicle image collection, zero-shot object annotation, custom deep-learning model training, experiment tracking, and intelligent dataset auditing using Retrieval-Augmented Generation (RAG).
+
+The project combines browser automation, computer vision, PyTorch, experiment monitoring, vector databases, and LLM-powered analysis into a unified workflow.
+
+---
 
 ## 1. Project Overview
 
-This project implements an intelligent data pipeline for printed circuit board (PCB) imagery.
+This project was developed as part of the Augle AI Internship Assignment (AI/ML Engineering Track).
 
-It combines browser automation, computer vision, deep learning, and agentic AI to transform raw images into annotated datasets, train a custom PyTorch model, and provide natural-language insights into dataset quality and training metrics.
+The system automates the process of building and analyzing a vehicle image dataset. It collects vehicle images, generates object annotations using Grounding DINO, trains a custom convolutional neural network from scratch, tracks experiments using TensorBoard, and provides natural-language insights through an LLM-powered dataset auditor.
+
+The project focuses on five vehicle categories:
+
+- Car
+- Motorcycle
+- Bus
+- Truck
+- Bicycle
 
 ### Key Features
 
 - Automated image collection using Playwright.
-- Multi-keyword PCB image search.
-- Image attribution metadata collection.
-- Zero-shot object detection using Grounding DINO.
-- Automatic bounding-box annotation in COCO JSON format.
-- OpenCV-based preprocessing and affine augmentation.
-- Custom PyTorch Dataset and DataLoader.
-- Custom CNN architecture and manual training loop.
-- Learning-rate scheduling and early stopping.
-- TensorBoard experiment tracking, including augmented sample images.
+- Vehicle image dataset creation across five categories.
+- Zero-shot object detection and annotation using Grounding DINO.
+- COCO-format annotation generation.
+- Bounding-box visualization and annotation inspection.
+- Custom PyTorch dataset and data preprocessing pipeline.
+- Residual CNN architecture trained from scratch.
+- Training optimization with AdamW, learning-rate scheduling, and early stopping.
+- TensorBoard experiment tracking.
+- Model evaluation with accuracy, macro F1-score, per-class metrics, and confusion matrix.
 - ChromaDB-based vector storage.
-- Groq-powered LLM auditor with custom Python tools.
+- Groq-powered LLM dataset auditor using Retrieval-Augmented Generation.
+- Streamlit dashboard for dataset exploration, model evaluation, and AI-powered analysis.
+
+---
 
 ## 2. System Architecture
 
-```text
-             IMAGE COLLECTION
-                    |
-          Playwright Automation
-                    |
-          Multi-keyword Search
-                    |
-             150 PCB Images
-                    |
-              Grounding DINO
-                    |
-             Object Detection
-                    |
-           Bounding Box Labels
-                    |
-                 COCO JSON
-                    |
-             Dataset Validation
-                    |
-           OpenCV Preprocessing
-         Resize | Normalize | Augment
-                    |
-           Custom PyTorch Dataset
-                    |
-                Custom CNN
-                    |
-           Manual Training Loop
-                    |
-            TensorBoard Tracking
-                    |
-           Metrics and Checkpoints
-                    |
-              RAG DATA AUDITOR
-                    |
-       COCO JSON + Training Metrics
-                    |
-             Chunking and Embeddings
-                    |
-                 ChromaDB
-                    |
-                Groq LLM
-                    |
-             Python Tool Calling
-                    |
-          Natural Language Insights
-```
-
-## 3. Technology Stack
-
-| Component | Technology |
-|---|---|
-| Programming Language | Python |
-| Browser Automation | Playwright |
-| Object Detection | Grounding DINO |
-| Image Processing | OpenCV |
-| Dataset Format | COCO JSON |
-| Deep Learning | PyTorch |
-| Numerical Processing | NumPy |
-| Experiment Tracking | TensorBoard |
-| Vector Database | ChromaDB |
-| LLM Provider | Groq |
-| Version Control | Git and GitHub |
-
-## 4. Project Structure
+The project follows a modular end-to-end pipeline.
 
 ```text
-augle_ai_assignment/
-Göé
-Gö£GöÇGöÇ data/
-Göé   Gö£GöÇGöÇ scraped_images_150/
-Göé   GööGöÇGöÇ grounding_dino/
-Göé       Gö£GöÇGöÇ annotations_grounding_dino.json
-Göé       GööGöÇGöÇ visualizations/
-Göé
-Gö£GöÇGöÇ checkpoints/
-Gö£GöÇGöÇ runs/
-Göé   GööGöÇGöÇ augle_demo/
-Gö£GöÇGöÇ chroma_db/
-Göé
-Gö£GöÇGöÇ scrape_images.py
-Gö£GöÇGöÇ grounding_dino_annotate.py
-Gö£GöÇGöÇ collect_and_annotate.py
-Gö£GöÇGöÇ dataset.py
-Gö£GöÇGöÇ train.py
-Gö£GöÇGöÇ llm_auditor.py
-Göé
-Gö£GöÇGöÇ metrics.json
-Gö£GöÇGöÇ model.pt
-Gö£GöÇGöÇ requirements.txt
-Gö£GöÇGöÇ README.md
-GööGöÇGöÇ .gitignore
+                  IMAGE COLLECTION
+                         |
+                    Playwright
+                         |
+                         v
+                  VEHICLE DATASET
+                         |
+                         v
+               GROUNDING DINO
+              Zero-Shot Detection
+                         |
+                         v
+                COCO ANNOTATIONS
+                         |
+              +----------+----------+
+              |                     |
+              v                     v
+       BOUNDING BOXES         DATASET ANALYSIS
+       VISUALIZATION          AND VALIDATION
+              |                     |
+              +----------+----------+
+                         |
+                         v
+                CUSTOM PYTORCH
+                   DATASET
+                         |
+                         v
+                RESIDUAL CNN
+                TRAINED FROM
+                  SCRATCH
+                         |
+                         v
+                MODEL EVALUATION
+                         |
+                         v
+                 TENSORBOARD
+               EXPERIMENT TRACKING
+
+                         |
+                         v
+                 DATASET AUDITOR
+                         |
+              +----------+----------+
+              |                     |
+              v                     v
+           ChromaDB              Groq LLM
+          Vector Store        Tool Execution
+              |                     |
+              +----------+----------+
+                         |
+                         v
+                 STREAMLIT DASHBOARD
 ```
 
-## 5. Phase 1: Automated Collection and Annotation
+---
 
-### 5.1 Image Collection
+## 3. Dataset Information
 
-Playwright is used to automate the collection of PCB-related images through multiple search keywords.
+The project uses a custom vehicle image dataset collected through automated image collection.
 
-The scraper collects image files and maintains attribution metadata.
+### Dataset Statistics
 
-**Execution:**
-
-```bash
-python scrape_images.py --max-images 150
-```
-
-**Verified collection output:**
-
-```text
-COLLECTION FINISHED
-
-Images collected: 150/150
-
-Output folder: data/scraped_images_150
-
-Attribution manifest:
-data/scraped_images_150/manifest.json
-
-150-image target achieved!
-```
-
-### 5.2 Zero-Shot Object Detection
-
-Grounding DINO is used for zero-shot object detection. The annotation pipeline identifies relevant objects and generates bounding boxes.
-
-The results are stored in COCO JSON format.
-
-**Execution:**
-
-```bash
-python grounding_dino_annotate.py --max-images 150
-```
-
-**Verified output:**
-
-```text
-Annotation completed!
-
-Images: 150
-Annotations: 189
-
-Categories:
-1. circuit board
-2. printed circuit board
-
-COCO JSON:
-data/grounding_dino/annotations_grounding_dino.json
-```
-
-### 5.3 COCO Dataset Validation
-
-The generated annotations were checked for:
-
-- Valid image-to-annotation references.
-- Positive bounding-box dimensions.
-- Valid annotation structure.
-- Correct category references.
-
-**Validation results:**
-
-| Metric | Result |
+| Metric | Value |
 |---|---:|
-| Images | 150 |
-| Annotations | 189 |
-| Categories | 2 |
-| Missing image IDs | 0 |
-| Invalid bounding boxes | 0 |
+| Total images collected | 150 |
+| Total annotations | 253 |
+| Number of categories | 5 |
+| Annotation format | COCO JSON |
 
-All reported bounding boxes passed the implemented validation checks.
+### Class Distribution
 
-## 6. Phase 2: Custom PyTorch Training
+| Vehicle Category | Annotations |
+|---|---:|
+| Car | 64 |
+| Motorcycle | 58 |
+| Bus | 31 |
+| Truck | 42 |
+| Bicycle | 58 |
+| **Total** | **253** |
 
-### 6.1 Custom Dataset and Preprocessing
+### Dataset Structure
 
-A custom PyTorch Dataset class is implemented in `dataset.py`.
+```text
+data/
+â””â”€â”€ vehicle_dataset/
+    â”œâ”€â”€ images/
+    â”œâ”€â”€ annotations/
+    â”‚   â”œâ”€â”€ vehicles_coco.json
+    â”‚   â””â”€â”€ visualizations/
+    â””â”€â”€ metadata/
+        â””â”€â”€ manifest.json
+```
 
-The dataset parser reads COCO JSON annotations and retrieves corresponding images.
+The annotation dataset stores image metadata, category information, and bounding-box coordinates in COCO format.
 
-OpenCV preprocessing includes:
+---
 
-- Image resizing to 128 +ù 128.
-- BGR-to-RGB conversion.
-- Pixel normalization using ImageNet mean and standard deviation.
-- Affine image transformations.
-- Bounding-box coordinate transformation.
-- Random rotation, scaling, and translation for augmentation.
+## 4. Image Collection and Object Annotation
 
-The Dataset returns normalized image tensors and corresponding class labels.
+### Image Collection â€” Playwright
 
-### 6.2 Custom CNN Architecture
+Playwright is used to automate browser-based image collection.
 
-A custom convolutional neural network called `SmallCNN` is implemented using PyTorch without using pretrained architectures such as ResNet.
+The collection pipeline gathers vehicle images across the five target categories and organizes the downloaded images for annotation.
 
-The architecture consists of three convolutional layers followed by a classification head.
+### Zero-Shot Object Detection â€” Grounding DINO
 
-**Architecture:**
+Grounding DINO is used to identify vehicle objects through text-based prompts without training a custom detector for these categories.
 
-| Layer | Configuration |
+The annotation pipeline:
+
+1. Loads collected vehicle images.
+2. Applies text prompts for vehicle categories.
+3. Performs zero-shot object detection.
+4. Generates bounding-box annotations.
+5. Stores annotations in COCO JSON format.
+6. Generates visualizations for annotation inspection.
+
+**Important:** Grounding DINO performs the object detection and annotation stage. The custom CNN described below performs vehicle classification on annotated image crops.
+
+---
+
+## 5. Custom Deep Learning Model
+
+### VehicleResNet â€” Custom Residual CNN
+
+A custom residual convolutional neural network was implemented using PyTorch and trained from random initialization, without a pretrained backbone.
+
+The model classifies vehicle image crops into five categories.
+
+### Model Architecture
+
+| Component | Configuration |
 |---|---|
-| Input | RGB image, 3 +ù 128 +ù 128 |
-| Conv Block 1 | Conv2D (3 GåÆ 32), 3+ù3, BatchNorm, ReLU, MaxPool |
-| Conv Block 2 | Conv2D (32 GåÆ 64), 3+ù3, BatchNorm, ReLU, MaxPool |
-| Conv Block 3 | Conv2D (64 GåÆ 128), 3+ù3, BatchNorm, ReLU |
-| Global Pooling | Adaptive Average Pooling (1+ù1) |
-| Flatten | 128-dimensional feature vector |
-| Regularization | Dropout (0.2) |
-| Output | Fully connected layer (128 GåÆ 2) |
+| Input | 3-channel RGB image |
+| Input resolution | 128 Ã— 128 |
+| Stem | 3 â†’ 32 channels |
+| Residual Layer 1 | 32 channels |
+| Residual Layer 2 | 64 channels |
+| Residual Layer 3 | 128 channels |
+| Pooling | Adaptive Average Pooling |
+| Classifier | 128 â†’ 64 â†’ 5 |
+| Dropout | 0.35 and 0.20 |
+| Trainable parameters | 703,909 |
+| Output classes | 5 |
 
-**Architectural Justification:**
-
-- **Three convolutional layers:** Progressively extract visual features, from basic edges and textures to more complex patterns.
-- **3+ù3 convolution kernels:** Capture local spatial information while maintaining computational efficiency.
-- **Batch Normalization:** Stabilizes intermediate activations and supports consistent optimization.
-- **ReLU activation:** Introduces non-linearity into the network.
-- **Max Pooling:** Reduces feature-map dimensions and computational requirements.
-- **Adaptive Average Pooling:** Converts feature maps into a fixed-size representation.
-- **Dropout (0.2):** Provides regularization to help reduce overfitting.
-- **Fully Connected Layer:** Maps the extracted 128-dimensional representation to two output categories.
-
-The architecture is intentionally lightweight to support experimentation on a relatively small PCB image dataset and CPU-based environments.
-
-### 6.3 Custom Training Loop
-
-A manual PyTorch training loop is implemented without high-level Trainer wrappers.
-
-The training process includes:
-
-1. Forward propagation through the custom CNN.
-2. Cross-entropy loss calculation.
-3. Gradient computation using backpropagation.
-4. Gradient reset using `optimizer.zero_grad()`.
-5. Parameter updates using the Adam optimizer.
-
-**Training Configuration:**
+### Training Configuration
 
 | Parameter | Configuration |
 |---|---|
-| Optimizer | Adam |
-| Initial learning rate | 0.001 |
-| Loss function | CrossEntropyLoss |
+| Framework | PyTorch |
+| Model | Custom VehicleResNet |
+| Optimizer | AdamW |
+| Learning rate | 0.0005 |
+| Weight decay | 0.0001 |
 | Batch size | 4 |
-| Training/validation split | 80% / 20% |
+| Maximum epochs | 20 |
+| Loss function | Cross Entropy with label smoothing |
+| Scheduler | ReduceLROnPlateau |
+| Early stopping patience | 6 |
 | Random seed | 42 |
-| LR Scheduler | ReduceLROnPlateau |
-| Scheduler patience | 2 epochs |
-| Early stopping patience | 3 epochs |
-| Maximum epochs | 8 |
 
-The `ReduceLROnPlateau` scheduler adjusts the learning rate when validation loss stops improving.
+The training pipeline includes image-level train/validation splitting, image augmentation, checkpoint selection, and evaluation.
 
-Early stopping terminates training when validation loss fails to improve for the configured patience.
+### Model Artifacts
 
-The best-performing model checkpoint is saved as:
+The training process generates:
 
-- `model.pt`
-- `checkpoints/best_model.pt`
+- `model.pt` â€” best validation-loss checkpoint.
+- `checkpoints/best_model.pt` â€” best validation-loss checkpoint.
+- `checkpoints/best_accuracy_model.pt` â€” best validation-accuracy checkpoint.
+- `checkpoints/class_mapping.json` â€” category-to-class mapping.
+- `metrics.json` â€” epoch-wise training history.
+- `evaluation_results.json` â€” validation evaluation results.
 
-Training history is exported to `metrics.json`.
+The reported evaluation results are based on the best validation-loss checkpoint. Validation metrics should not be interpreted as independent test-set results.
 
-### 6.4 Experiment Tracking with TensorBoard
+---
 
-TensorBoard is integrated through PyTorch's `SummaryWriter`.
+## 6. Experiment Tracking â€” TensorBoard
 
-The implementation records the following metrics at every epoch:
+TensorBoard is integrated into the training pipeline to monitor model performance and training behavior.
 
-- Training loss.
-- Validation loss.
-- Validation accuracy.
-- Learning rate.
-- Augmented training sample images.
+Tracked metrics include:
 
-Experiment logs are stored in `runs/augle_demo`.
+- Training loss
+- Validation loss
+- Training accuracy
+- Validation accuracy
+- Learning rate
 
-**Launch TensorBoard:**
-
-```bash
-tensorboard --logdir runs
-```
-
-Open the local TensorBoard URL displayed in the terminal to inspect training curves and logged images.
-
-## 7. Phase 3: Agentic RAG Data Auditor
-
-### 7.1 Overview
-
-The LLM auditor provides a natural-language interface for understanding dataset statistics and training information.
-
-It combines retrieval-augmented generation with custom Python tools.
-
-### 7.2 RAG Pipeline
-
-The workflow consists of:
-
-1. Loading the COCO annotation JSON and training metrics.
-2. Extracting relevant dataset information.
-3. Splitting information into retrievable chunks.
-4. Generating embeddings.
-5. Storing embeddings in ChromaDB.
-6. Retrieving relevant information based on user queries.
-7. Passing retrieved context to the Groq-powered LLM.
-8. Generating context-grounded responses.
-
-### 7.3 Python Tool Calling
-
-The auditor includes custom Python functionality for calculating dataset statistics and examining bounding boxes.
-
-Supported capabilities include:
-
-- Class distribution analysis.
-- Class-imbalance identification.
-- Bounding-box area calculation.
-- Detection of suspiciously small bounding boxes.
-- Dataset statistics retrieval.
-
-### 7.4 Example Demo Queries
-
-**Scenario 1: Class distribution**
+Training logs are stored in:
 
 ```text
-User:
-Show class imbalance statistics.
-
-Expected capability:
-Retrieve category information and calculate
-annotation counts and percentages.
+runs/
+â””â”€â”€ vehicle_cnn/
 ```
 
-**Scenario 2: Bounding-box analysis**
-
-```text
-User:
-Find suspiciously small bounding boxes.
-
-Expected capability:
-Calculate bounding-box areas and identify
-annotations below the configured threshold.
-```
-
-**Execution:**
+Launch TensorBoard:
 
 ```bash
-python llm_auditor.py
+tensorboard --logdir runs/vehicle_cnn
 ```
 
-The vector index should be built or refreshed using the latest COCO JSON and metrics before the final demonstration.
+Open the displayed local URL in a browser to inspect training curves and experiment progress.
 
-## 8. Installation and Setup
+---
+
+## 7. AI-Powered Dataset Auditor
+
+### Retrieval-Augmented Generation (RAG)
+
+The project includes an LLM-powered dataset auditor that combines structured dataset analysis, vector retrieval, and tool-based reasoning.
+
+### Technology Stack
+
+- Groq API â€” LLM inference.
+- ChromaDB â€” persistent vector database.
+- Sentence Transformers â€” text embeddings.
+- Python â€” dataset analysis and custom tools.
+
+### Core Capabilities
+
+The auditor can retrieve project information and analyze available dataset and training artifacts.
+
+Examples of supported questions:
+
+- How many images are present in the dataset?
+- Which vehicle category has the highest annotation count?
+- What is the distribution of vehicle annotations?
+- Are there images with missing annotations?
+- What are the available model evaluation results?
+- What training metrics were recorded?
+
+The auditor uses retrieval and custom Python tools to ground its responses in project data instead of relying only on general LLM knowledge.
+
+---
+
+## 8. Streamlit Dashboard
+
+A Streamlit-based interface brings the major project components together.
+
+Planned dashboard sections:
+
+| Section | Functionality |
+|---|---|
+| Overview | Dataset and project summary |
+| Dataset Explorer | Browse vehicle images and annotations |
+| Training | Visualize training and validation curves |
+| Evaluation | Inspect classification metrics and confusion matrix |
+| Try the Model | Upload a vehicle crop and obtain a prediction |
+| AI Auditor | Ask natural-language questions about the dataset |
+
+The dashboard is designed to make the complete pipeline easier to inspect and demonstrate.
+
+---
+
+## 9. Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Programming Language | Python |
+| Image Collection | Playwright |
+| Object Detection | Grounding DINO |
+| Image Processing | OpenCV |
+| Deep Learning | PyTorch |
+| Model Architecture | Custom Residual CNN |
+| Data Annotation | COCO JSON |
+| Experiment Tracking | TensorBoard |
+| Embeddings | Sentence Transformers |
+| Vector Database | ChromaDB |
+| LLM Inference | Groq API |
+| Application Interface | Streamlit |
+| Version Control | Git and GitHub |
+
+---
+
+## 10. Project Structure
+
+```text
+augle_ai_assignment/
+â”‚
+â”œâ”€â”€ data/
+â”‚   â””â”€â”€ vehicle_dataset/
+â”‚       â”œâ”€â”€ images/
+â”‚       â”œâ”€â”€ annotations/
+â”‚       â”‚   â”œâ”€â”€ vehicles_coco.json
+â”‚       â”‚   â””â”€â”€ visualizations/
+â”‚       â””â”€â”€ metadata/
+â”‚
+â”œâ”€â”€ checkpoints/
+â”‚   â”œâ”€â”€ best_model.pt
+â”‚   â”œâ”€â”€ best_accuracy_model.pt
+â”‚   â””â”€â”€ class_mapping.json
+â”‚
+â”œâ”€â”€ runs/
+â”‚   â””â”€â”€ vehicle_cnn/
+â”‚
+â”œâ”€â”€ chroma_db/
+â”‚
+â”œâ”€â”€ app.py
+â”œâ”€â”€ scrape_images.py
+â”œâ”€â”€ grounding_dino_annotate.py
+â”œâ”€â”€ dataset.py
+â”œâ”€â”€ train.py
+â”œâ”€â”€ llm_auditor.py
+â”œâ”€â”€ metrics.json
+â”œâ”€â”€ evaluation_results.json
+â”œâ”€â”€ model.pt
+â”œâ”€â”€ requirements.txt
+â”œâ”€â”€ .gitignore
+â””â”€â”€ README.md
+```
+
+Some generated files and large artifacts may be excluded from version control through `.gitignore`.
+
+---
+
+## 11. Installation and Setup
 
 ### Prerequisites
 
-- Python 3.10 or a compatible project environment.
-- Git.
-- Groq API key.
-- Internet connection for image collection and model setup.
+- Python 3.10+
+- Git
+- pip
+- Groq API key
+- Grounding DINO configuration and model checkpoint
 
-### Step 1: Clone the Repository
-
-```bash
-git clone https://github.com/pranalizagade/augle-ai-intern-assignment.git
-
-cd augle-ai-intern-assignment
-```
-
-### Step 2: Create a Virtual Environment
+### Clone the Repository
 
 ```bash
-python -m venv .venv
+git clone https://github.com/pranalizagade/Agentic-RAG-Dataset-Auditor.git
+
+cd augle_ai_assignment
 ```
 
-Activate it on Windows:
+Use the actual cloned folder name when changing directories.
+
+### Create a Virtual Environment
+
+```bash
+python -m venv venv
+```
+
+Activate on Windows:
 
 ```powershell
-.venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
 ```
 
-### Step 3: Install Dependencies
+### Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Step 4: Configure Environment Variables
+### Configure Environment Variables
 
 Create a `.env` file in the project root:
 
@@ -416,87 +408,96 @@ Create a `.env` file in the project root:
 GROQ_API_KEY=your_groq_api_key
 ```
 
-Never commit API keys or other secrets to GitHub.
+Do not commit API keys or other secrets to GitHub.
 
-### Step 5: Execute the Pipeline
+---
+
+## 12. Running the Project
+
+Execute the stages in the appropriate order.
+
+### Step 1: Collect Vehicle Images
 
 ```bash
-python scrape_images.py --max-images 150
-
-python grounding_dino_annotate.py --max-images 150
-
-python train.py
-
-python llm_auditor.py
+python scrape_images.py
 ```
 
-The collection and annotation stages produce the dataset consumed by the training and auditing stages.
+### Step 2: Generate Object Annotations
 
-## 9. Verified Experimental Results
+```bash
+python grounding_dino_annotate.py
+```
 
-The following results were observed during implementation.
+Ensure the required Grounding DINO configuration and checkpoint are available.
 
-| Metric | Result |
-|---|---:|
-| Collected images | 150 |
-| Generated annotations | 189 |
-| Detected categories | 2 |
-| Missing image references | 0 |
-| Invalid bounding boxes | 0 |
-| Dataset samples loaded | 189 |
-| Input tensor dimensions | 3 +ù 128 +ù 128 |
+### Step 3: Train the Vehicle Classification Model
 
-### Dataset Loading Test
+```bash
+python train.py
+```
+
+### Step 4: Monitor Training
+
+```bash
+tensorboard --logdir runs/vehicle_cnn
+```
+
+### Step 5: Launch the Dashboard
+
+```bash
+streamlit run app.py
+```
+
+The dashboard and auditor require their respective generated artifacts, dependencies, and API configuration to be available.
+
+---
+
+## 13. Evaluation
+
+The classification model is evaluated using:
+
+- Accuracy
+- Macro F1-score
+- Per-class precision
+- Per-class recall
+- Per-class F1-score
+- Confusion matrix
+
+The evaluation artifact is saved as:
 
 ```text
-Dataset loaded: 150 images
-Valid annotations: 189
-
-Total samples: 189
-
-Tensor shape:
-torch.Size([3, 128, 128])
-
-Label:
-tensor(0)
+evaluation_results.json
 ```
 
-These are dataset and preprocessing validation results, not model accuracy or final training performance.
+Object detection and classification are separate evaluation tasks. Classification metrics from VehicleResNet should not be presented as Grounding DINO detection mAP.
 
-### Training Results
+Final performance results should be reported only after verifying the latest training run.
 
-Training metrics are saved in `metrics.json`.
+---
 
-The actual training loss, validation loss, validation accuracy, and learning-rate history can be inspected from this file.
+## 14. Future Improvements
 
-## 10. Reproducibility and Engineering Practices
+- Expand the dataset with additional vehicle images.
+- Improve class balance and annotation quality.
+- Introduce a separate held-out test set.
+- Evaluate object detection using independently verified ground-truth annotations and detection metrics.
+- Experiment with different CNN architectures and hyperparameters.
+- Improve RAG retrieval quality and auditor evaluation.
+- Add automated unit and integration tests.
+- Improve dashboard reporting and model comparison.
 
-- Modular Python scripts for separate pipeline stages.
-- COCO-based annotation storage.
-- Automated dataset validation.
-- Random seed configuration for reproducibility.
-- Environment variables for API credentials.
-- Git-based version control.
-- TensorBoard experiment monitoring.
-- Image attribution metadata.
+---
 
-## 11. Future Improvements
+## 15. Acknowledgements
 
-- Improve annotation quality through manual review and filtering.
-- Expand PCB-related image categories.
-- Improve class balance and dataset diversity.
-- Evaluate the CNN using a separate validation and test dataset.
-- Improve RAG retrieval quality and refresh indexing automatically.
-- Add more dataset-auditing tools and visual reports.
+Developed as part of the **Augle AI Internship Assignment â€” AI/ML Engineering Track**.
 
-## 12. Repository
+This project demonstrates an end-to-end workflow involving automated data collection, computer vision, custom deep learning, experiment tracking, and LLM-powered dataset auditing.
 
-**GitHub:** https://github.com/pranalizagade/augle-ai-intern-assignment
+---
 
-**Repository visibility:** Private.
+**Author:** Pranali Zagade
 
-## Conclusion
+**GitHub:** https://github.com/pranalizagade
 
-This project demonstrates an integrated AI/ML workflow combining automated data collection, foundation-model-based object detection, custom deep learning, experiment tracking, and agentic RAG-based dataset auditing.
-
-It explores how multiple AI components can work together to build an intelligent and reproducible data pipeline.
+**Repository:** https://github.com/pranalizagade/Agentic-RAG-Dataset-Auditor
