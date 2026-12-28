@@ -1,4 +1,6 @@
 
+"""Augle AI - Agentic RAG Vehicle Dataset Auditor."""
+
 import json
 import os
 from pathlib import Path
@@ -8,121 +10,361 @@ from sentence_transformers import SentenceTransformer
 from dotenv import load_dotenv
 from groq import Groq
 
+
+# --------------------------------------------------
+# CONFIGURATION
+# --------------------------------------------------
+
 load_dotenv()
 
 MODEL = "openai/gpt-oss-120b"
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-# Local embedding model and persistent vector database
-embedder = SentenceTransformer("all-MiniLM-L6-v2")
-db = chromadb.PersistentClient(path="./chroma_db")
-collection = db.get_or_create_collection(
-    name="augle_dataset",
-    metadata={"hnsw:space": "cosine"}
+ANNOTATION_FILE = Path(
+    "data/vehicle_dataset/annotations/vehicles_coco.json"
 )
 
+METRICS_FILE = Path("metrics.json")
+EVALUATION_FILE = Path("evaluation_results.json")
+
+CHROMA_PATH = "./chroma_db"
+COLLECTION_NAME = "augle_vehicle_dataset"
+
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+
+client = None
+embedder = None
+collection = None
+
+
+# --------------------------------------------------
+# INITIALIZATION
+# --------------------------------------------------
+
+def initialize():
+
+    global client, embedder, collection
+
+    api_key = os.getenv("GROQ_API_KEY")
+
+    if not api_key:
+        raise ValueError(
+            "GROQ_API_KEY missing. Check your .env file."
+        )
+
+    if not ANNOTATION_FILE.exists():
+        raise FileNotFoundError(
+            f"Vehicle annotation file not found: {ANNOTATION_FILE}"
+        )
+
+    client = Groq(api_key=api_key)
+
+    print("Loading sentence embedding model...")
+
+    embedder = SentenceTransformer(EMBEDDING_MODEL)
+
+    db = chromadb.PersistentClient(path=CHROMA_PATH)
+
+    collection = db.get_or_create_collection(
+        name=COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine"}
+    )
+
+    print("Auditor initialization completed.")
+
+
+# --------------------------------------------------
+# LOAD COCO DATASET
+# --------------------------------------------------
 
 def load_coco():
-    return json.loads(Path("data/grounding_dino/annotations_grounding_dino.json").read_text())
 
+    if not ANNOTATION_FILE.exists():
+        raise FileNotFoundError(
+            f"Annotation file not found: {ANNOTATION_FILE}"
+        )
+
+    with open(ANNOTATION_FILE, "r", encoding="utf-8") as file:
+        coco = json.load(file)
+
+    return coco
+
+
+# --------------------------------------------------
+# DATASET STATISTICS
+# --------------------------------------------------
 
 def dataset_statistics(coco):
+
     categories = {
-        c["id"]: c["name"] for c in coco["categories"]
+        category["id"]: category["name"]
+        for category in coco["categories"]
     }
-    counts = {}
-    for ann in coco["annotations"]:
-        name = categories[ann["category_id"]]
-        counts[name] = counts.get(name, 0) + 1
+
+    counts = {
+        name: 0 for name in categories.values()
+    }
+
+    images_with_annotations = set()
+
+    for annotation in coco["annotations"]:
+
+        category_name = categories.get(
+            annotation["category_id"],
+            "unknown"
+        )
+
+        counts[category_name] = (
+            counts.get(category_name, 0) + 1
+        )
+
+        images_with_annotations.add(
+            annotation["image_id"]
+        )
 
     return {
         "images": len(coco["images"]),
+        "annotated_images": len(images_with_annotations),
+        "images_without_annotations": (
+            len(coco["images"]) - len(images_with_annotations)
+        ),
         "annotations": len(coco["annotations"]),
+        "number_of_classes": len(categories),
         "class_counts": counts
     }
 
 
+# --------------------------------------------------
+# BOUNDING BOX AUDIT
+# --------------------------------------------------
+
 def find_small_boxes(coco, min_area=1000):
+
     flagged = []
 
-    for ann in coco["annotations"]:
-        width = ann["bbox"][2]
-        height = ann["bbox"][3]
+    categories = {
+        category["id"]: category["name"]
+        for category in coco["categories"]
+    }
+
+    for annotation in coco["annotations"]:
+
+        x, y, width, height = annotation["bbox"]
+
         area = width * height
 
         if area < min_area:
+
             flagged.append({
-                "annotation_id": ann["id"],
-                "area": area,
-                "bbox": ann["bbox"],
-                "category_id": ann["category_id"]
+                "annotation_id": annotation["id"],
+                "image_id": annotation["image_id"],
+                "category": categories.get(
+                    annotation["category_id"],
+                    "unknown"
+                ),
+                "bbox": annotation["bbox"],
+                "area": round(area, 2)
             })
 
-    return flagged
+    return {
+        "threshold": min_area,
+        "flagged_count": len(flagged),
+        "flagged_annotations": flagged
+    }
 
 
-# Convert COCO and training metrics into searchable chunks
+# --------------------------------------------------
+# DATASET CLASS DISTRIBUTION
+# --------------------------------------------------
+
+def class_distribution(coco):
+
+    statistics = dataset_statistics(coco)
+
+    total = statistics["annotations"]
+
+    distribution = {}
+
+    for class_name, count in statistics["class_counts"].items():
+
+        distribution[class_name] = {
+            "count": count,
+            "percentage": round(
+                (count / total) * 100, 2
+            ) if total else 0
+        }
+
+    return distribution
+
+
+# --------------------------------------------------
+# TRAINING AND EVALUATION RESULTS
+# --------------------------------------------------
+
+def load_training_metrics():
+
+    if not METRICS_FILE.exists():
+        return {"message": "Training metrics not found."}
+
+    with open(METRICS_FILE, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def load_evaluation_results():
+
+    if not EVALUATION_FILE.exists():
+        return {"message": "Evaluation results not found."}
+
+    with open(EVALUATION_FILE, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+# --------------------------------------------------
+# CREATE RAG DOCUMENT CHUNKS
+# --------------------------------------------------
+
 def create_chunks(coco):
+
     chunks = []
 
     categories = {
-        c["id"]: c["name"] for c in coco["categories"]
+        category["id"]: category["name"]
+        for category in coco["categories"]
     }
 
+    images = {
+        image["id"]: image
+        for image in coco["images"]
+    }
+
+    statistics = dataset_statistics(coco)
+
     chunks.append(
-        "Dataset summary: " +
-        json.dumps(dataset_statistics(coco))
+        "VEHICLE DATASET SUMMARY: "
+        + json.dumps(statistics)
     )
 
-    for ann in coco["annotations"]:
-        image = next(
-            (im for im in coco["images"]
-             if im["id"] == ann["image_id"]), {}
+    chunks.append(
+        "VEHICLE CLASS DISTRIBUTION: "
+        + json.dumps(class_distribution(coco))
+    )
+
+    # Individual annotation documents.
+    for annotation in coco["annotations"]:
+
+        image = images.get(
+            annotation["image_id"],
+            {}
         )
 
-        chunks.append(
-            f"Annotation ID: {ann['id']}. "
-            f"Image: {image.get('file_name')}. "
-            f"Category: {categories.get(ann['category_id'])}. "
-            f"Bounding box: {ann['bbox']}. "
-            f"Area: {ann['area']}."
+        class_name = categories.get(
+            annotation["category_id"],
+            "unknown"
         )
 
-    metrics_path = Path("metrics.json")
-    if metrics_path.exists():
-        metrics = json.loads(metrics_path.read_text())
+        x, y, width, height = annotation["bbox"]
+
+        area = width * height
+
         chunks.append(
-            "Training metrics: " + json.dumps(metrics)
+            f"Vehicle annotation. "
+            f"Annotation ID: {annotation['id']}. "
+            f"Image ID: {annotation['image_id']}. "
+            f"Image filename: {image.get('file_name', 'unknown')}. "
+            f"Vehicle class: {class_name}. "
+            f"Bounding box: {[x, y, width, height]}. "
+            f"Bounding box area: {round(area, 2)} pixels."
         )
+
+    # Training history.
+    metrics = load_training_metrics()
+
+    if isinstance(metrics, list):
+
+        for metric in metrics:
+
+            chunks.append(
+                "TRAINING EPOCH RESULTS: "
+                + json.dumps(metric)
+            )
+
+    else:
+
+        chunks.append(
+            "TRAINING METRICS: "
+            + json.dumps(metrics)
+        )
+
+    # Evaluation results.
+    evaluation = load_evaluation_results()
+
+    chunks.append(
+        "MODEL EVALUATION RESULTS: "
+        + json.dumps(evaluation)
+    )
 
     return chunks
 
 
-def build_vector_store():
-    chunks = create_chunks(load_coco())
+# --------------------------------------------------
+# BUILD CHROMADB VECTOR STORE
+# --------------------------------------------------
 
-    # Rebuild index to reflect latest dataset and metrics
+def build_vector_store():
+
+    coco = load_coco()
+
+    chunks = create_chunks(coco)
+
+    if not chunks:
+        raise ValueError("No documents available for indexing.")
+
+    print("\nBuilding vehicle dataset vector store...")
+
+    # Remove old documents from this collection.
     existing = collection.get()
+
     if existing["ids"]:
-        collection.delete(ids=existing["ids"])
+
+        collection.delete(
+            ids=existing["ids"]
+        )
 
     embeddings = embedder.encode(
-        chunks, normalize_embeddings=True
+        chunks,
+        normalize_embeddings=True,
+        show_progress_bar=True
     ).tolist()
 
+    ids = [
+        f"vehicle_chunk_{index}"
+        for index in range(len(chunks))
+    ]
+
     collection.add(
-        ids=[f"chunk_{i}" for i in range(len(chunks))],
+        ids=ids,
         documents=chunks,
         embeddings=embeddings
     )
 
-    print(f"Indexed {len(chunks)} document chunks in ChromaDB.")
+    print("\nVECTOR STORE READY")
+    print("-" * 45)
+    print("Indexed documents:", len(chunks))
+    print("Collection:", COLLECTION_NAME)
+    print("Stored documents:", collection.count())
 
 
-# Semantic retrieval
-def retrieve_context(question, top_k=4):
+# --------------------------------------------------
+# SEMANTIC RETRIEVAL
+# --------------------------------------------------
+
+def retrieve_context(question, top_k=5):
+
+    if collection.count() == 0:
+        return []
+
     query_embedding = embedder.encode(
-        [question], normalize_embeddings=True
+        [question],
+        normalize_embeddings=True
     ).tolist()
 
     results = collection.query(
@@ -130,16 +372,25 @@ def retrieve_context(question, top_k=4):
         n_results=min(top_k, collection.count())
     )
 
-    return results["documents"][0] if results["documents"] else []
+    documents = results.get("documents", [[]])
+
+    return documents[0] if documents else []
 
 
-# Actual Groq function-calling definitions
+# --------------------------------------------------
+# GROQ FUNCTION-CALLING TOOLS
+# --------------------------------------------------
+
 TOOLS = [
+
     {
         "type": "function",
         "function": {
             "name": "dataset_statistics",
-            "description": "Calculate dataset image counts, annotation counts and class distribution.",
+            "description": (
+                "Get vehicle dataset image counts, annotation "
+                "counts and class distribution."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {},
@@ -147,67 +398,163 @@ TOOLS = [
             }
         }
     },
+
     {
         "type": "function",
         "function": {
             "name": "find_small_boxes",
-            "description": "Find suspiciously small bounding boxes using their area.",
+            "description": (
+                "Find vehicle annotations with bounding box "
+                "area below a specified threshold."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "min_area": {
                         "type": "number",
-                        "description": "Minimum bounding box area in pixels squared."
+                        "description": (
+                            "Minimum bounding box area in pixels squared."
+                        )
                     }
                 },
                 "required": ["min_area"]
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "class_distribution",
+            "description": (
+                "Get the annotation count and percentage "
+                "for each vehicle class."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "get_model_evaluation",
+            "description": (
+                "Get model accuracy, macro F1, confusion matrix "
+                "and per-class evaluation metrics."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "get_training_history",
+            "description": (
+                "Get epoch-wise training loss, validation loss "
+                "and accuracy."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
             }
         }
     }
 ]
 
 
+# --------------------------------------------------
+# EXECUTE PYTHON TOOLS
+# --------------------------------------------------
+
 def execute_tool(name, arguments):
+
     coco = load_coco()
 
     if name == "dataset_statistics":
+
         return dataset_statistics(coco)
 
     if name == "find_small_boxes":
+
         return find_small_boxes(
             coco,
             float(arguments.get("min_area", 1000))
         )
 
-    return {"error": "Unknown tool"}
+    if name == "class_distribution":
 
+        return class_distribution(coco)
+
+    if name == "get_model_evaluation":
+
+        return load_evaluation_results()
+
+    if name == "get_training_history":
+
+        return load_training_metrics()
+
+    return {"error": f"Unknown tool: {name}"}
+
+
+# --------------------------------------------------
+# AGENTIC RAG AUDITOR
+# --------------------------------------------------
 
 def ask_auditor(question):
+
     context = retrieve_context(question)
 
     messages = [
+
         {
             "role": "system",
             "content": (
-                "You are an AI dataset auditing assistant. "
-                "Use retrieved context to ground your answers. "
-                "Call Python tools when numerical dataset "
-                "statistics or bounding-box analysis is needed. "
-                "Never invent dataset values."
+                "You are Augle AI, an intelligent vehicle dataset "
+                "auditing assistant.\n\n"
+
+                "Your responsibilities include:\n"
+                "1. Analyze vehicle dataset quality.\n"
+                "2. Explain class distribution and annotation counts.\n"
+                "3. Identify suspicious bounding boxes.\n"
+                "4. Explain model training and evaluation results.\n"
+                "5. Answer questions using retrieved dataset context.\n\n"
+
+                "Use Python tools whenever exact numerical "
+                "statistics or evaluation values are required.\n\n"
+
+                "Never invent dataset statistics, training metrics, "
+                "or model performance.\n\n"
+
+                "If information is unavailable, clearly say so.\n\n"
+
+                "Distinguish between a vehicle crop classifier "
+                "and a complete object detection model."
             )
         },
+
         {
             "role": "user",
             "content": (
                 f"Question: {question}\n\n"
-                f"Retrieved dataset context:\n"
+                f"Retrieved vehicle dataset context:\n"
                 + "\n".join(context)
             )
         }
     ]
 
-    # Agentic tool-calling loop
-    for _ in range(4):
+    # Agentic tool-calling loop.
+    for _ in range(5):
+
         response = client.chat.completions.create(
             model=MODEL,
             messages=messages,
@@ -215,22 +562,31 @@ def ask_auditor(question):
             tool_choice="auto"
         )
 
-        msg = response.choices[0].message
+        message = response.choices[0].message
 
-        if not msg.tool_calls:
-            return msg.content
+        if not message.tool_calls:
+            return message.content or "No response generated."
 
         messages.append(
-            msg.model_dump(exclude_none=True)
+            message.model_dump(exclude_none=True)
         )
 
-        for call in msg.tool_calls:
+        for call in message.tool_calls:
+
             name = call.function.name
-            args = json.loads(call.function.arguments)
 
-            print(f"\n[Python tool executed: {name}]")
+            arguments = json.loads(
+                call.function.arguments or "{}"
+            )
 
-            result = execute_tool(name, args)
+            print(
+                f"\n[Python tool executed: {name}]"
+            )
+
+            result = execute_tool(
+                name,
+                arguments
+            )
 
             messages.append({
                 "role": "tool",
@@ -241,22 +597,55 @@ def ask_auditor(question):
     return "Maximum tool-call iterations reached."
 
 
+# --------------------------------------------------
+# MAIN
+# --------------------------------------------------
+
 if __name__ == "__main__":
-    if not os.getenv("GROQ_API_KEY"):
-        raise ValueError("GROQ_API_KEY missing. Check your .env file.")
 
-    build_vector_store()
+    try:
 
-    print("\nAugle AI – Agentic RAG Dataset Auditor")
-    print("Ask about your dataset. Type 'quit' to exit.\n")
+        initialize()
 
-    while True:
-        question = input("You: ").strip()
+        build_vector_store()
 
-        if question.lower() in ["quit", "exit"]:
-            break
+        print("\n" + "=" * 55)
+        print("AUGLE AI - AGENTIC RAG VEHICLE DATASET AUDITOR")
+        print("=" * 55)
 
-        try:
-            print("\nAuditor:", ask_auditor(question), "\n")
-        except Exception as error:
-            print("Error:", error)
+        print("Dataset: Vehicle COCO dataset")
+        print("Embedding model:", EMBEDDING_MODEL)
+        print("LLM:", MODEL)
+        print("Vector database: ChromaDB")
+
+        print("\nAsk questions about your dataset.")
+        print("Type 'quit' to exit.\n")
+
+        while True:
+
+            question = input("You: ").strip()
+
+            if question.lower() in ["quit", "exit"]:
+                print("\nAuditor session ended.")
+                break
+
+            if not question:
+                continue
+
+            try:
+
+                answer = ask_auditor(question)
+
+                print("\nAugle AI:", answer, "\n")
+
+            except Exception as error:
+
+                print(
+                    "\nAuditor error:",
+                    str(error),
+                    "\n"
+                )
+
+    except Exception as error:
+
+        print("\nInitialization error:", str(error))

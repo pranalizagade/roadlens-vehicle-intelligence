@@ -1,0 +1,13 @@
+{
+    "total_images_found": 150,
+    "images_annotated": 150,
+    "total_annotations": 253,
+    "failed_images": [],
+    "category_detection_counts": {
+        "car": 64,
+        "motorcycle": 58,
+        "bus": 31,
+        "truck": 42,
+        "bicycle": 58
+    }
+}

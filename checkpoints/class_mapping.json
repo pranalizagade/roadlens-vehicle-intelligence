@@ -1,0 +1,16 @@
+{
+    "class_names": [
+        "car",
+        "motorcycle",
+        "bus",
+        "truck",
+        "bicycle"
+    ],
+    "category_id_to_index": {
+        "1": 0,
+        "2": 1,
+        "3": 2,
+        "4": 3,
+        "5": 4
+    }
+}

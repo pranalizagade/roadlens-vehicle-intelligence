@@ -13,19 +13,16 @@ data/scraped_images_150/
     manifest.json
 """
 
-import argparse
+import requests
+import re
 import html
 import json
-import re
 import time
-
+import argparse
 from pathlib import Path
-from urllib.parse import (
-    quote,
-    unquote,
-    urlparse,
-    parse_qs,
-)
+from urllib.parse import urlparse, parse_qs, unquote, quote
+from playwright.sync_api import sync_playwright
+
 
 import requests
 from playwright.sync_api import sync_playwright
@@ -37,12 +34,14 @@ from playwright.sync_api import sync_playwright
 
 BASE_DIR = Path(__file__).resolve().parent
 
-OUTPUT_DIR = BASE_DIR / "data" / "scraped_images_150"
-MANIFEST_PATH = OUTPUT_DIR / "manifest.json"
+OUTPUT_DIR = BASE_DIR / "data" / "vehicle_dataset" / "images"
+MANIFEST_PATH = (
+    BASE_DIR / "data" / "vehicle_dataset" / "metadata" / "manifest.json"
+)
 
 API_URL = "https://commons.wikimedia.org/w/api.php"
 
-MAX_IMAGES = 150
+MAX_IMAGES_PER_CATEGORY = 30
 MIN_WIDTH = 1024
 MIN_HEIGHT = 768
 MAX_FILE_SIZE = 15 * 1024 * 1024
@@ -55,26 +54,33 @@ ALLOWED_MIMES = {
     "image/webp": ".webp",
 }
 
-# Search terms are intentionally related to the
-# printed circuit board / electronics domain.
-
-KEYWORDS = [
-    "printed circuit board",
-    "PCB assembly",
-    "computer motherboard",
-    "electronic circuit board",
-    "industrial control board",
-    "microcontroller board",
-    "circuit board close up",
-    "electronics PCB",
-    "printed circuit assembly",
-    "circuit board manufacturing",
-    "embedded system board",
-    "electronic development board",
-    "computer mainboard",
-    "electronic components on PCB",
-    "industrial electronics board",
-]
+VEHICLE_CATEGORIES = {
+    "car": [
+        "passenger car",
+        "sedan car",
+        "SUV automobile",
+    ],
+    "motorcycle": [
+        "motorcycle on road",
+        "sports motorcycle",
+        "motorbike",
+    ],
+    "bus": [
+        "public transport bus",
+        "city bus",
+        "passenger bus",
+    ],
+    "truck": [
+        "heavy goods truck",
+        "commercial truck",
+        "delivery truck",
+    ],
+    "bicycle": [
+        "road bicycle",
+        "mountain bicycle",
+        "city bicycle",
+    ],
+}
 
 
 # --------------------------------------------------
@@ -391,20 +397,18 @@ def get_image_metadata(titles):
 # --------------------------------------------------
 
 
-def download_image(item, index):
-    """Download images politely with retry and backoff."""
+def download_image(item, index, category):
+    """Download a vehicle image with retry and backoff."""
 
     extension = ALLOWED_MIMES[item["mime"]]
-    filename = f"pcb_{index:03d}{extension}"
+    filename = f"{category}_{index:03d}{extension}"
 
     destination = OUTPUT_DIR / filename
     temporary = OUTPUT_DIR / (filename + ".part")
 
-    # Prefer resized Wikimedia thumbnails.
     image_url = item.get("thumburl") or item["url"]
 
     for attempt in range(5):
-
         try:
             time.sleep(2)
 
@@ -432,7 +436,6 @@ def download_image(item, index):
             total_size = 0
 
             with open(temporary, "wb") as file:
-
                 for chunk in response.iter_content(8192):
                     if not chunk:
                         continue
@@ -452,22 +455,19 @@ def download_image(item, index):
             return {
                 **item,
                 "filename": filename,
+                "category": category,
                 "file_size_bytes": total_size,
             }
 
         except Exception as error:
-
             temporary.unlink(missing_ok=True)
 
-            print(
-                f"Attempt {attempt + 1}/5 failed: {error}"
-            )
+            print(f"Attempt {attempt + 1}/5 failed: {error}")
 
             if attempt < 4:
                 time.sleep(10 * (2 ** attempt))
 
     return None
-
 # --------------------------------------------------
 # MANIFEST
 # --------------------------------------------------
@@ -503,19 +503,16 @@ def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
-        "--max-images",
+        "--max-per-category",
         type=int,
-        default=MAX_IMAGES,
+        default=MAX_IMAGES_PER_CATEGORY
     )
 
     args = parser.parse_args()
+    target = args.max_per_category
 
-    target = args.max_images
-
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     manifest = load_manifest()
 
@@ -525,137 +522,133 @@ def main():
         if item.get("sha1")
     }
 
-    existing_count = sum(
-        1
-        for item in manifest
-        if (OUTPUT_DIR / item.get("filename", "")).is_file()
-    )
-
     print("=" * 60)
-    print("AUGLE AI - MULTI-KEYWORD IMAGE COLLECTION")
+    print("AUGLE AI - VEHICLE IMAGE COLLECTION")
     print("=" * 60)
 
-    print(f"Target images: {target}")
-    print(f"Existing valid images: {existing_count}")
+    print(f"Target per category: {target}")
+    print(f"Output directory: {OUTPUT_DIR}")
 
-    if existing_count >= target:
-        print("Target already achieved.")
-        return
-
-    all_candidates = set()
-    title_keywords = {}
-
-    # Start Playwright browser.
     with sync_playwright() as playwright:
 
-        browser = playwright.chromium.launch(
-            headless=True
-        )
+        browser = playwright.chromium.launch(headless=True)
 
         try:
 
-            for keyword in KEYWORDS:
+            for category, keywords in VEHICLE_CATEGORIES.items():
 
-                if existing_count >= target:
-                    break
+                existing = [
+                    item for item in manifest
+                    if item.get("category") == category
+                    and (OUTPUT_DIR / item.get("filename", "")).is_file()
+                ]
 
-                browser_titles = scrape_with_playwright(
-                    browser,
-                    keyword,
-                )
+                count = len(existing)
 
-                api_titles = search_commons_api(
-                    keyword
-                )
+                print(f"\n{'=' * 50}")
+                print(f"CATEGORY: {category.upper()}")
+                print(f"Existing images: {count}/{target}")
+                print("=" * 50)
 
-                combined = browser_titles | api_titles
+                if count >= target:
+                    continue
+
+                candidates = set()
+                title_keywords = {}
+
+                for keyword in keywords:
+
+                    if count >= target:
+                        break
+
+                    browser_titles = scrape_with_playwright(
+                        browser, keyword
+                    )
+
+                    api_titles = search_commons_api(keyword)
+
+                    combined = browser_titles | api_titles
+
+                    print(
+                        f"Keyword: {keyword} | "
+                        f"Found: {len(combined)}"
+                    )
+
+                    for title in combined:
+                        candidates.add(title)
+                        title_keywords.setdefault(title, keyword)
+
+                print("Total candidates:", len(candidates))
+
+                items = get_image_metadata(candidates)
+
+                print("Valid licensed images:", len(items))
+
+                for item in items:
+
+                    if count >= target:
+                        break
+
+                    sha1 = item.get("sha1")
+
+                    if sha1 and sha1 in seen_hashes:
+                        continue
+
+                    item["search_keyword"] = title_keywords.get(
+                        item["title"], category
+                    )
+
+                    result = download_image(
+                        item,
+                        count + 1,
+                        category
+                    )
+
+                    if result:
+
+                        manifest.append(result)
+
+                        if sha1:
+                            seen_hashes.add(sha1)
+
+                        count += 1
+
+                        save_manifest(manifest)
+
+                        print(
+                            f"[{count}/{target}] "
+                            f"{result['filename']} | "
+                            f"{result['width']}x{result['height']} | "
+                            f"{result['license']}"
+                        )
 
                 print(
-                    f"Keyword: {keyword} | "
-                    f"Unique results: {len(combined)}"
+                    f"\n{category.upper()} collection: "
+                    f"{count}/{target}"
                 )
-
-                for title in combined:
-
-                    all_candidates.add(title)
-
-                    title_keywords.setdefault(
-                        title, keyword
-                    )
 
         finally:
             browser.close()
 
-    print("\nTotal candidate file pages:", len(all_candidates))
-
-    # Fetch metadata and filter licenses/resolution.
-    items = get_image_metadata(all_candidates)
-
-    print("Valid licensed high-resolution candidates:", len(items))
-
-    # Remove duplicates and download.
-    for item in items:
-
-        if existing_count >= target:
-            break
-
-        sha1 = item.get("sha1")
-
-        if sha1 and sha1 in seen_hashes:
-            continue
-
-        item["search_keyword"] = title_keywords.get(
-            item["title"], "electronics PCB"
-        )
-
-        result = download_image(
-            item,
-            existing_count + 1,
-        )
-
-        if result:
-
-            manifest.append(result)
-
-            if sha1:
-                seen_hashes.add(sha1)
-
-            existing_count += 1
-
-            save_manifest(manifest)
-
-            print(
-                f"[{existing_count}/{target}] "
-                f"Downloaded: {result['filename']} "
-                f"({result['width']}x{result['height']}) "
-                f"| {result['license']}"
-            )
-
     save_manifest(manifest)
 
     print("\n" + "=" * 60)
-    print("COLLECTION FINISHED")
+    print("VEHICLE COLLECTION FINISHED")
     print("=" * 60)
 
-    print(f"Images collected: {existing_count}/{target}")
-    print(f"Output folder: {OUTPUT_DIR}")
-    print(f"Attribution manifest: {MANIFEST_PATH}")
+    for category in VEHICLE_CATEGORIES:
 
-    if existing_count < target:
-
-        print(
-            "\nWARNING: The 150-image target was not reached."
+        count = sum(
+            1 for item in manifest
+            if item.get("category") == category
+            and (OUTPUT_DIR / item.get("filename", "")).is_file()
         )
 
-        print(
-            "Run again with additional keywords or inspect "
-            "the license/resolution filters."
-        )
+        print(f"{category}: {count}/{target}")
 
-    else:
-
-        print("\n150-image target achieved!")
+    print(f"\nManifest: {MANIFEST_PATH}")
 
 
 if __name__ == "__main__":
     main()
+

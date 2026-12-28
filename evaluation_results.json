@@ -1,0 +1,75 @@
+{
+    "accuracy": 0.5789,
+    "macro_f1": 0.4975,
+    "per_class": {
+        "car": {
+            "precision": 0.4286,
+            "recall": 0.9231,
+            "f1_score": 0.5854,
+            "support": 13
+        },
+        "motorcycle": {
+            "precision": 0.6,
+            "recall": 0.2727,
+            "f1_score": 0.375,
+            "support": 11
+        },
+        "bus": {
+            "precision": 0.4,
+            "recall": 0.3333,
+            "f1_score": 0.3636,
+            "support": 6
+        },
+        "truck": {
+            "precision": 0.5,
+            "recall": 0.2857,
+            "f1_score": 0.3636,
+            "support": 7
+        },
+        "bicycle": {
+            "precision": 0.9333,
+            "recall": 0.7,
+            "f1_score": 0.8,
+            "support": 20
+        }
+    },
+    "confusion_matrix": [
+        [
+            12,
+            0,
+            1,
+            0,
+            0
+        ],
+        [
+            7,
+            3,
+            1,
+            0,
+            0
+        ],
+        [
+            2,
+            0,
+            2,
+            1,
+            1
+        ],
+        [
+            2,
+            2,
+            1,
+            2,
+            0
+        ],
+        [
+            5,
+            0,
+            0,
+            1,
+            14
+        ]
+    ],
+    "checkpoint_used": "best_model.pt",
+    "validation_loss": 1.3633
+}

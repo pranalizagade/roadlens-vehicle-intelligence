@@ -1,5 +1,5 @@
 
-"""COCO reader with OpenCV resize, normalization and affine bbox handling."""
+"""Vehicle dataset loader using COCO annotations and OpenCV."""
 
 import json
 import random
@@ -12,14 +12,21 @@ from torch.utils.data import Dataset
 
 
 def affine_image_and_box(image, bbox, angle=0, scale=1.0, tx=0, ty=0):
+    """Apply an affine transformation to an image and its bounding box."""
+
     h, w = image.shape[:2]
 
-    M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, scale)
-    M[0, 2] += tx
-    M[1, 2] += ty
+    matrix = cv2.getRotationMatrix2D(
+        (w / 2, h / 2), angle, scale
+    )
+
+    matrix[0, 2] += tx
+    matrix[1, 2] += ty
 
     warped = cv2.warpAffine(
-        image, M, (w, h),
+        image,
+        matrix,
+        (w, h),
         borderMode=cv2.BORDER_REFLECT
     )
 
@@ -32,7 +39,7 @@ def affine_image_and_box(image, bbox, angle=0, scale=1.0, tx=0, ty=0):
         [x + bw, y + bh, 1]
     ], dtype=np.float32)
 
-    moved = corners @ M.T
+    moved = corners @ matrix.T
 
     x1 = max(0, float(moved[:, 0].min()))
     y1 = max(0, float(moved[:, 1].min()))
@@ -40,7 +47,8 @@ def affine_image_and_box(image, bbox, angle=0, scale=1.0, tx=0, ty=0):
     y2 = min(float(h), float(moved[:, 1].max()))
 
     return warped, [
-        x1, y1,
+        x1,
+        y1,
         max(0, x2 - x1),
         max(0, y2 - y1)
     ]
@@ -50,105 +58,165 @@ class COCEDataset(Dataset):
 
     def __init__(
         self,
-        annotation_file="data/grounding_dino/annotations_grounding_dino.json",
-        image_dir="data/scraped_images_150",
+        annotation_file="data/vehicle_dataset/annotations/vehicles_coco.json",
+        image_dir="data/vehicle_dataset/images",
         image_size=128,
-        augment=False
+        augment=False,
+        image_ids=None
     ):
 
-        self.data = json.loads(Path(annotation_file).read_text())
-
+        annotation_path = Path(annotation_file)
         self.image_dir = Path(image_dir)
+
+        if not annotation_path.exists():
+            raise FileNotFoundError(
+                f"Annotation file not found: {annotation_path}"
+            )
+
+        if not self.image_dir.exists():
+            raise FileNotFoundError(
+                f"Image directory not found: {self.image_dir}"
+            )
+
+        self.data = json.loads(
+            annotation_path.read_text(encoding="utf-8")
+        )
+
         self.image_size = image_size
         self.augment = augment
 
         self.images = {
-            x["id"]: x for x in self.data["images"]
+            item["id"]: item
+            for item in self.data["images"]
         }
-
-        self.items = [
-            a for a in self.data["annotations"]
-            if a["bbox"][2] > 0 and a["bbox"][3] > 0
-        ]
 
         self.cat_to_idx = {
-            c["id"]: i
-            for i, c in enumerate(self.data["categories"])
+            category["id"]: index
+            for index, category in enumerate(
+                sorted(
+                    self.data["categories"],
+                    key=lambda c: c["id"]
+                )
+            )
         }
 
-        print(f"Dataset loaded: {len(self.data['images'])} images")
-        print(f"Valid annotations: {len(self.items)}")
-        print(f"Classes: {self.cat_to_idx}")
+        self.class_names = [
+            category["name"]
+            for category in sorted(
+                self.data["categories"],
+                key=lambda c: c["id"]
+            )
+        ]
+
+        selected_ids = (
+            set(image_ids)
+            if image_ids is not None
+            else set(self.images.keys())
+        )
+
+        self.items = [
+            annotation
+            for annotation in self.data["annotations"]
+            if annotation["image_id"] in selected_ids
+            and annotation["image_id"] in self.images
+            and annotation["category_id"] in self.cat_to_idx
+            and annotation["bbox"][2] > 0
+            and annotation["bbox"][3] > 0
+        ]
+
+        if not self.items:
+            raise ValueError(
+                "No valid annotations found for the selected images."
+            )
+
+        print("\nVehicle dataset loaded")
+        print("Images in COCO file:", len(self.images))
+        print("Selected image IDs:", len(selected_ids))
+        print("Valid vehicle crops:", len(self.items))
+        print("Classes:", self.class_names)
+        print("Augmentation:", self.augment)
 
     def __len__(self):
         return len(self.items)
 
     def __getitem__(self, index):
 
-        ann = self.items[index]
-        meta = self.images[ann["image_id"]]
+        annotation = self.items[index]
+        metadata = self.images[annotation["image_id"]]
 
-        img_path = self.image_dir / meta["file_name"]
+        image_path = self.image_dir / metadata["file_name"]
 
-        img = cv2.imread(str(img_path))
+        image = cv2.imread(str(image_path))
 
-        if img is None:
-            raise FileNotFoundError(f"Image not found: {img_path}")
+        if image is None:
+            raise FileNotFoundError(
+                f"Could not read image: {image_path}"
+            )
 
-        box = list(map(float, ann["bbox"]))
+        bbox = list(map(float, annotation["bbox"]))
 
-        # Affine augmentation with bounding-box transformation
         if self.augment:
 
-            img, box = affine_image_and_box(
-                img,
-                box,
-                angle=random.uniform(-12, 12),
-                scale=random.uniform(0.9, 1.1),
+            image, bbox = affine_image_and_box(
+                image,
+                bbox,
+                angle=random.uniform(-10, 10),
+                scale=random.uniform(0.95, 1.05),
                 tx=random.uniform(-5, 5),
                 ty=random.uniform(-5, 5)
             )
 
-        x, y, w, h = box
-        H, W = img.shape[:2]
+        x, y, box_width, box_height = bbox
 
-        x1 = max(0, int(x))
-        y1 = max(0, int(y))
-        x2 = min(W, int(x + w))
-        y2 = min(H, int(y + h))
+        height, width = image.shape[:2]
 
-        crop = img[y1:y2, x1:x2]
+        x1 = max(0, min(width, int(x)))
+        y1 = max(0, min(height, int(y)))
+        x2 = max(0, min(width, int(x + box_width)))
+        y2 = max(0, min(height, int(y + box_height)))
+
+        crop = image[y1:y2, x1:x2]
+
+        # Ignore invalid or extremely small crops safely.
+        if crop.size == 0 or crop.shape[0] < 2 or crop.shape[1] < 2:
+            x, y, box_width, box_height = annotation["bbox"]
+            x1 = max(0, int(x))
+            y1 = max(0, int(y))
+            x2 = min(width, int(x + box_width))
+            y2 = min(height, int(y + box_height))
+            crop = image[y1:y2, x1:x2]
 
         if crop.size == 0:
-            crop = img
+            crop = image
 
-        # Resize
         crop = cv2.resize(
             crop,
             (self.image_size, self.image_size)
         )
 
-        # BGR to RGB
         crop = cv2.cvtColor(
-            crop, cv2.COLOR_BGR2RGB
-        ).astype("float32") / 255.0
+            crop,
+            cv2.COLOR_BGR2RGB
+        ).astype(np.float32) / 255.0
 
-        # ImageNet normalization
         mean = np.array(
-            [0.485, 0.456, 0.406], dtype=np.float32
+            [0.485, 0.456, 0.406],
+            dtype=np.float32
         )
 
         std = np.array(
-            [0.229, 0.224, 0.225], dtype=np.float32
+            [0.229, 0.224, 0.225],
+            dtype=np.float32
         )
 
         crop = (crop - mean) / std
 
-        # Convert to PyTorch tensor
         tensor = torch.from_numpy(
-            crop.transpose(2, 0, 1)
+            crop.transpose(2, 0, 1).copy()
         ).float()
 
-        label = self.cat_to_idx[ann["category_id"]]
+        label = self.cat_to_idx[
+            annotation["category_id"]
+        ]
 
         return tensor, torch.tensor(label, dtype=torch.long)
