@@ -1,10 +1,11 @@
 .env
 __pycache__/
 *.pyc
+.venv/
+venv/
 chroma_db/
 runs/
-.venv/
 *.tfevents.*
-checkpoints/Get-ChildItem data,checkpoints -Recurse -File | Measure-Object -Property Length -Sum
-
-
+checkpoints/
+*.pt
+*.pth
